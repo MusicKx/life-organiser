@@ -67,7 +67,15 @@ if (!fm.fileExists(DIR)) fm.createDirectory(DIR, true);
 function readCache() {
   try { return JSON.parse(fm.readString(CACHE_FILE)); } catch (e) { return { data: null, rev: 0, syncedRev: -1, syncedAt: 0 }; }
 }
-function writeCache(c) { fm.writeString(CACHE_FILE, JSON.stringify(c)); }
+function writeCache(c) { try { fm.writeString(CACHE_FILE, JSON.stringify(c)); } catch (e) { /* phone locked */ } }
+
+// The sign-in session is kept in a file, because Lock Screen widgets mostly refresh while the
+// phone is locked, when iOS may block the Keychain. The password stays in the Keychain.
+const AUTH_FILE = fm.joinPath(DIR, "session.json");
+function readAuth() { try { return JSON.parse(fm.readString(AUTH_FILE)); } catch (e) { return null; } }
+function writeAuth(t) { try { fm.writeString(AUTH_FILE, JSON.stringify(t)); } catch (e) { /* ignore */ } }
+function kcGet(k) { try { return Keychain.contains(k) ? Keychain.get(k) : null; } catch (e) { return null; } }
+function kcRemove(k) { try { if (Keychain.contains(k)) Keychain.remove(k); } catch (e) { /* ignore */ } }
 
 async function authRequest(grant, body) {
   const r = new Request(`${SUPABASE_URL}/auth/v1/token?grant_type=${grant}`);
@@ -78,18 +86,22 @@ async function authRequest(grant, body) {
   const j = await r.loadJSON();
   if (r.response.statusCode !== 200) throw new Error(j.error_description || j.msg || j.message || "Sign-in failed");
   const tok = { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in - 120) * 1000, email: j.user && j.user.email };
-  Keychain.set(K_TOKEN, JSON.stringify(tok));
+  writeAuth(tok);
   return tok;
 }
 
 async function getToken(forceNew) {
-  let tok = null;
-  try { tok = Keychain.contains(K_TOKEN) ? JSON.parse(Keychain.get(K_TOKEN)) : null; } catch (e) { tok = null; }
+  let tok = readAuth();
+  if (!tok) { try { tok = JSON.parse(kcGet(K_TOKEN)); } catch (e) { tok = null; } } // from the previous version
   if (tok && !forceNew && tok.exp > Date.now()) return tok;
-  if (tok && tok.refresh) { try { return await authRequest("refresh_token", { refresh_token: tok.refresh }); } catch (e) { /* fall through */ } }
-  if (Keychain.contains(K_EMAIL) && Keychain.contains(K_PASS)) {
-    return authRequest("password", { email: Keychain.get(K_EMAIL), password: Keychain.get(K_PASS) });
+  let refreshError = null;
+  if (tok && tok.refresh) {
+    try { return await authRequest("refresh_token", { refresh_token: tok.refresh }); }
+    catch (e) { refreshError = e; }
   }
+  const email = kcGet(K_EMAIL), pass = kcGet(K_PASS);
+  if (email && pass) return authRequest("password", { email, password: pass });
+  if (refreshError && config.runsInWidget) throw refreshError; // probably locked; try again later
   throw new NeedsSignIn("Not signed in");
 }
 
@@ -126,11 +138,13 @@ async function getData() {
   try {
     let row = await cloudLoad();
     if (!row) { const d = defaultData(); row = { data: d, rev: await cloudCreate(d) }; }
-    Object.assign(cache, { data: row.data, rev: row.rev, fetchedAt: Date.now(), offline: false });
+    Object.assign(cache, { data: row.data, rev: row.rev, fetchedAt: Date.now(), offline: false, lastError: null });
     writeCache(cache);
   } catch (e) {
     if (e instanceof NeedsSignIn) throw e;
     cache.offline = true;
+    cache.lastError = { at: Date.now(), msg: String(e.message || e), where: config.runsInWidget ? "widget" : "app" };
+    writeCache(cache);
     if (!cache.data) throw e;
   }
   return cache;
@@ -687,7 +701,7 @@ async function message(title, msg) {
 }
 
 async function signIn() {
-  let email = Keychain.contains(K_EMAIL) ? Keychain.get(K_EMAIL) : "";
+  let email = kcGet(K_EMAIL) || "";
   while (true) {
     const a = new Alert();
     a.title = "Sign in to Life Organiser";
@@ -711,7 +725,8 @@ async function signIn() {
 }
 
 function signOut() {
-  for (const k of [K_EMAIL, K_PASS, K_TOKEN]) if (Keychain.contains(k)) Keychain.remove(k);
+  for (const k of [K_EMAIL, K_PASS, K_TOKEN]) kcRemove(k);
+  try { fm.remove(AUTH_FILE); } catch (e) { /* none */ }
   writeCache({ data: null, rev: 0, syncedRev: -1, syncedAt: 0, migrated: true });
 }
 
@@ -774,11 +789,15 @@ async function appScreen(cache) {
       for (const y of rem) addRow(t, `🔔 ${y.r.title}`, whenText(y.t, now) + (y.r.note ? ` · ${y.r.note}` : ""));
       if (!ann.length && !rem.length) addRow(t, "Nothing coming up", null, null, { muted: true });
 
+      if (cache.lastError && Date.now() - cache.lastError.at < 2 * 86400000) {
+        header(t, "⚠️ LAST PROBLEM");
+        addRow(t, `${cache.lastError.where === "widget" ? "Widget" : "App"} couldn't load · ${fmtTime(new Date(cache.lastError.at))}`, cache.lastError.msg, null, { muted: true });
+      }
       header(t, "⚙️ MORE");
       addRow(t, "Open the Life Organiser app", "Opens in Chrome to edit shifts, dates, reminders and tasks", () => { next = "open"; }, { dismiss: true });
       addRow(t, "Sync now", "Fetch the latest and re-plan notifications", () => { next = "sync"; }, { dismiss: true });
       addRow(t, "How to add the widget", null, () => { next = "help"; }, { dismiss: true });
-      addRow(t, "Sign out of this phone", (Keychain.contains(K_EMAIL) ? Keychain.get(K_EMAIL) : ""), () => { next = "signout"; }, { dismiss: true, muted: true });
+      addRow(t, "Sign out of this phone", (kcGet(K_EMAIL) || ""), () => { next = "signout"; }, { dismiss: true, muted: true });
     };
     build();
     await t.present(false);
@@ -830,7 +849,8 @@ async function main() {
     let cache;
     try { cache = await getData(); }
     catch (e) {
-      Script.setWidget(messageWidget(e instanceof NeedsSignIn ? "Life Organiser: tap to sign in" : "Life Organiser: offline"));
+      Script.setWidget(messageWidget(e instanceof NeedsSignIn ? "Life Organiser: tap to sign in"
+        : `Life Organiser can't load yet. Tap to open.\n${String(e.message || e).slice(0, 80)}`));
       return;
     }
     Script.setWidget(buildWidget(cache.data, config.widgetFamily, args.widgetParameter));
