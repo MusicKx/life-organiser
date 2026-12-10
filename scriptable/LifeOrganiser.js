@@ -64,15 +64,18 @@ const DIR = fm.joinPath(fm.documentsDirectory(), "LifeOrganiserCloud");
 const CACHE_FILE = fm.joinPath(DIR, "cache.json");
 if (!fm.fileExists(DIR)) fm.createDirectory(DIR, true);
 
-function readCache() {
-  try { return JSON.parse(fm.readString(CACHE_FILE)); } catch (e) { return { data: null, rev: 0, syncedRev: -1, syncedAt: 0 }; }
+// Note: Scriptable's readString gives null (not an error) for a missing file.
+function readJSONFile(path) {
+  try { if (!fm.fileExists(path)) return null; const v = JSON.parse(fm.readString(path)); return v && typeof v === "object" ? v : null; }
+  catch (e) { return null; }
 }
+function readCache() { return readJSONFile(CACHE_FILE) || { data: null, rev: 0, syncedRev: -1, syncedAt: 0 }; }
 function writeCache(c) { try { fm.writeString(CACHE_FILE, JSON.stringify(c)); } catch (e) { /* phone locked */ } }
 
 // The sign-in session is kept in a file, because Lock Screen widgets mostly refresh while the
 // phone is locked, when iOS may block the Keychain. The password stays in the Keychain.
 const AUTH_FILE = fm.joinPath(DIR, "session.json");
-function readAuth() { try { return JSON.parse(fm.readString(AUTH_FILE)); } catch (e) { return null; } }
+function readAuth() { return readJSONFile(AUTH_FILE); }
 function writeAuth(t) { try { fm.writeString(AUTH_FILE, JSON.stringify(t)); } catch (e) { /* ignore */ } }
 function kcGet(k) { try { return Keychain.contains(k) ? Keychain.get(k) : null; } catch (e) { return null; } }
 function kcRemove(k) { try { if (Keychain.contains(k)) Keychain.remove(k); } catch (e) { /* ignore */ } }
@@ -92,7 +95,7 @@ async function authRequest(grant, body) {
 
 async function getToken(forceNew) {
   let tok = readAuth();
-  if (!tok) { try { tok = JSON.parse(kcGet(K_TOKEN)); } catch (e) { tok = null; } } // from the previous version
+  if (!tok) { try { tok = JSON.parse(kcGet(K_TOKEN) || "null"); } catch (e) { tok = null; } } // from the previous version
   if (tok && !forceNew && tok.exp > Date.now()) return tok;
   let refreshError = null;
   if (tok && tok.refresh) {
@@ -179,7 +182,8 @@ async function migrateOldData(cache) {
   if (cache.migrated || !ofm.fileExists(oldFile)) return;
   try { await ofm.downloadFileFromiCloud(oldFile); } catch (e) { /* local */ }
   let old;
-  try { old = normalise(JSON.parse(ofm.readString(oldFile))); } catch (e) { cache.migrated = true; writeCache(cache); return; }
+  try { const raw = JSON.parse(ofm.readString(oldFile)); if (!raw || typeof raw !== "object") throw new Error("empty"); old = normalise(raw); }
+  catch (e) { cache.migrated = true; writeCache(cache); return; }
   const d = cache.data;
   const cloudEmpty = !d.roster.startDate && !d.extraShifts.length && !d.anniversaries.length && !d.reminders.length;
   const oldHasStuff = old.roster.startDate || old.extraShifts.length || old.anniversaries.length || old.reminders.length;
@@ -863,7 +867,15 @@ async function main() {
     try { cache = await getData(); break; }
     catch (e) {
       if (e instanceof NeedsSignIn) { if (!(await signIn())) return; continue; }
-      await message("Couldn't reach the cloud", "Check your internet connection and try again.\n\n" + e.message);
+      const a = new Alert();
+      a.title = "Couldn't load your data";
+      a.message = `${String(e.message || e)}\n\nIf this keeps happening, send this message to Claude.`;
+      a.addAction("Try again");
+      a.addAction("Sign in again");
+      a.addCancelAction("Close");
+      const i = await a.presentAlert();
+      if (i === 0) continue;
+      if (i === 1) { signOut(); if (!(await signIn())) return; continue; }
       return;
     }
   }
