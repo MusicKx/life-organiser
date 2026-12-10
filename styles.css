@@ -290,3 +290,5 @@ dialog::backdrop { background: #0b0f1c99; backdrop-filter: blur(2px); }
 .dtext .tag.every { margin: 2px 0; justify-self: start; }
 .build.update .btn { margin-left: 8px; vertical-align: middle; }
 .dtext .since { color: var(--acc); font-weight: 700; }
+/* No focus outline after taps or clicks; keep it for keyboard navigation. */
+#main:focus, :focus:not(:focus-visible) { outline: none; }

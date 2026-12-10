@@ -129,7 +129,7 @@ function shell() {
         <div class="top-r"><span class="sync" id="sync"></span><a class="gear" href="#settings" aria-label="Settings">${icon(NAV[5][2])}</a></div>
       </header>
       <div id="demo"></div><div id="err-banner"></div>
-      <main id="main" tabindex="-1"></main>
+      <main id="main"></main>
     </div>
     <nav class="tabs" aria-label="Sections">
       ${NAV.slice(0, 5).map(([k, t, p]) => `<a href="#${k}" data-nav="${k}">${icon(p)}<span>${t}</span></a>`).join("")}
