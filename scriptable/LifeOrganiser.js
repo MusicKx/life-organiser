@@ -17,6 +17,7 @@ const SUPABASE_URL = "__SUPABASE_URL__";
 const SUPABASE_KEY = "__SUPABASE_KEY__";
 const APP_URL = "__APP_URL__";
 
+const SCRIPT_BUILD = 9;           // matches the web app's build number when this script last changed
 const NOTIF_PREFIX = "lifeorg-";
 const NOTIF_WINDOW_DAYS = 14;    // how far ahead notifications are scheduled
 const MAX_NOTIFS = 60;           // iOS keeps at most 64 pending notifications per app
@@ -761,7 +762,7 @@ async function appScreen(cache) {
       t.removeAllRows();
       const d = cache.data, now = new Date(), today = startOfDay(now);
       const top = new UITableRow(); top.height = 76;
-      const tc = top.addText("Life Organiser", cache.offline ? "Offline — showing the last copy on this phone" : fmtDate(now, "EEEE d MMMM"));
+      const tc = top.addText("Life Organiser", (cache.offline ? "Offline — showing the last copy on this phone" : fmtDate(now, "EEEE d MMMM")) + ` · build ${SCRIPT_BUILD}`);
       tc.titleFont = Font.boldSystemFont(28); tc.subtitleColor = Color.gray();
       t.addRow(top);
 

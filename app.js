@@ -1,13 +1,14 @@
 import * as L from "./logic.js";
 import { makeStore, configured } from "./store.js";
 import { SUPABASE_URL, SUPABASE_KEY } from "./config.js";
+import { BUILD, BUILD_DATE } from "./version.js";
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
-const S = { data: null, rev: 0, user: null, queue: [], syncing: false, status: "loading", shiftSpan: 28, deferred: false };
+const S = { latest: null, data: null, rev: 0, user: null, queue: [], syncing: false, status: "loading", shiftSpan: 28, deferred: false };
 let store;
 
 // ===================================================================== sync
@@ -160,6 +161,20 @@ function render(force) {
   if (v === "widget") fillWidgetScript();
 }
 
+function buildLine() {
+  const when = L.fmtDate(L.parseYmd(BUILD_DATE), L.F.dm);
+  if (S.latest && S.latest > BUILD) {
+    return `<p class="build update">Build ${BUILD} · build ${S.latest} is ready: close the app completely and open it again</p>`;
+  }
+  return `<p class="build">Build ${BUILD} · ${when}${S.latest === BUILD ? " · latest" : ""}</p>`;
+}
+async function checkLatest() {
+  try {
+    const v = await (await fetch("version.json", { cache: "no-store" })).json();
+    if (v && v.build !== S.latest) { S.latest = v.build; render(); }
+  } catch (e) { /* offline */ }
+}
+
 let toastTimer;
 function toast(text, undo) {
   const t = $("#toast");
@@ -274,7 +289,7 @@ function vToday() {
       ${items.length ? `<ul class="uplist">${items.map(i => i.html).join("")}</ul>` : `<p class="muted">No special dates or reminders in the next month.</p>`}
       <div class="btnrow"><button type="button" class="btn ghost sm" data-act="addDate">Add a date</button><button type="button" class="btn ghost sm" data-act="addReminder">Add a reminder</button></div>
     </section>
-  </div>`;
+  </div>${buildLine()}`;
 }
 
 function checkItem(t, day) {
@@ -536,7 +551,7 @@ function vSettings() {
       <div class="btnrow"><button type="button" class="btn ghost" data-act="copyBackup">Copy backup</button><button type="button" class="btn ghost" data-act="downloadBackup">Download backup</button><button type="button" class="btn ghost" data-act="importBackup">Import a backup</button></div>
       <p class="hint">A backup is your data as text. Importing also accepts a backup from the first, phone-only version.</p>
     </section>
-    ${store.demo ? "" : `<section class="card"><div class="card-h"><h2>Account</h2></div><p class="muted">Signed in as ${esc(S.user.email)}</p><button type="button" class="btn ghost" data-act="signOut">Sign out</button></section>`}`;
+    ${store.demo ? "" : `<section class="card"><div class="card-h"><h2>Account</h2></div><p class="muted">Signed in as ${esc(S.user.email)}</p><button type="button" class="btn ghost" data-act="signOut">Sign out</button></section>`}${buildLine()}`;
 }
 
 function vWidget() {
@@ -552,6 +567,7 @@ function vWidget() {
       </ol>
       <p class="hint">In the widget's Parameter box you can type <b>checklist</b>, <b>anniversary</b> or <b>reminder</b> to show that instead of your next shift.</p>
       <button type="button" class="btn" data-act="copyScript" ${store.demo ? "disabled" : ""}>Copy script</button>
+      <p class="hint">The newest script is build ${BUILD}. The script shows its build number under its title.</p>
       <details><summary>Show the script</summary><pre id="script">Loading…</pre></details>
     </section>`;
 }
@@ -698,7 +714,7 @@ function bindEvents() {
   });
   document.addEventListener("focusout", () => setTimeout(() => { if (S.deferred && !isEditing()) render(); }, 0));
   window.addEventListener("hashchange", () => { closeDialog(); render(true); window.scrollTo(0, 0); });
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { refresh(); checkLatest(); } });
   window.addEventListener("online", refresh);
   setInterval(() => { if (!$("#dlg")?.open) render(); }, 60000);
 }
@@ -747,6 +763,7 @@ async function start() {
   L.prune(S.data || L.defaultData(), new Date());
   await refresh();
   store.subscribe(S.user.id, onRemote);
+  checkLatest();
   store.onSignedOut(() => loginScreen());
 }
 

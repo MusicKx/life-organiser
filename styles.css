@@ -284,3 +284,6 @@ dialog::backdrop { background: #0b0f1c99; backdrop-filter: blur(2px); }
 .addalert input { width: 76px; }
 .addalert select { width: auto; }
 .ut small.note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-style: italic; }
+
+.build { margin: 22px 4px 0; font-size: 13px; color: var(--mut); text-align: center; }
+.build.update { color: var(--acc); font-weight: 700; }
