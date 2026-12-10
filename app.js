@@ -203,10 +203,13 @@ function shiftFields(init = {}) {
     <p class="hint">A finish time earlier than the start counts as an overnight shift.</p>`;
 }
 const readShift = f => ({ start: f.get("start"), end: f.get("end"), label: (f.get("label") || "").trim() });
+// New shifts start with the times of the last shift you added or edited (synced across devices).
 function lastShiftTimes() {
   const e = S.data.extraShifts[S.data.extraShifts.length - 1];
-  return S.data.roster.days.find(Boolean) || e || { start: "09:00", end: "17:00" };
+  const t = S.data.settings.lastShift || e || S.data.roster.days.find(Boolean) || { start: "09:00", end: "17:00" };
+  return { start: t.start, end: t.end };
 }
+function rememberTimes(d, v) { d.settings.lastShift = { start: v.start, end: v.end }; }
 
 // ===================================================================== TODAY
 
@@ -333,7 +336,7 @@ function dayDialog(key) {
   body += `<h3 class="sub">Add a shift on this day</h3>${shiftFields(lastShiftTimes())}`;
   dialog(L.fmtDate(day, L.F.long), body, {
     submit: "Add shift",
-    onSubmit: f => mutate(x => x.extraShifts.push({ id: L.uid(), date: key, ...readShift(f) }), "Shift added"),
+    onSubmit: f => { const v = readShift(f); mutate(x => { x.extraShifts.push({ id: L.uid(), date: key, ...v }); rememberTimes(x, v); }, "Shift added"); },
   });
 }
 
@@ -563,21 +566,21 @@ const A = {
   day: el => dayDialog(el.dataset.date),
   addShift: () => dialog("Add a shift", `<label>Date<input type="date" name="date" required value="${L.ymd(new Date())}"></label>${shiftFields(lastShiftTimes())}`, {
     submit: "Add shift",
-    onSubmit: f => mutate(d => d.extraShifts.push({ id: L.uid(), date: f.get("date"), ...readShift(f) }), "Shift added"),
+    onSubmit: f => { const v = readShift(f), date = f.get("date"); mutate(d => { d.extraShifts.push({ id: L.uid(), date, ...v }); rememberTimes(d, v); }, "Shift added"); },
   }),
   dropShift: el => { closeDialog(); mutate(d => { if (!d.droppedShifts.includes(el.dataset.date)) d.droppedShifts.push(el.dataset.date); }, "Shift dropped"); },
   restoreShift: el => { closeDialog(); mutate(d => { d.droppedShifts = d.droppedShifts.filter(k => k !== el.dataset.date); }, "Shift restored"); },
   changeRostered: el => {
     const key = el.dataset.date, rs = L.rosterShiftFor(S.data, L.parseYmd(key));
     dialog("Change times for this day", `<p class="muted">${L.fmtDate(L.parseYmd(key), L.F.long)} only. Your roster stays the same.</p>${shiftFields(rs)}`, {
-      onSubmit: f => mutate(d => { if (!d.droppedShifts.includes(key)) d.droppedShifts.push(key); d.extraShifts.push({ id: L.uid(), date: key, ...readShift(f) }); }, "Times changed"),
+      onSubmit: f => { const v = readShift(f); mutate(d => { if (!d.droppedShifts.includes(key)) d.droppedShifts.push(key); d.extraShifts.push({ id: L.uid(), date: key, ...v }); rememberTimes(d, v); }, "Times changed"); },
     });
   },
   editExtra: el => {
     const e = S.data.extraShifts.find(x => x.id === el.dataset.id);
     if (!e) return;
     dialog("Edit shift", `<label>Date<input type="date" name="date" required value="${e.date}"></label>${shiftFields(e)}`, {
-      onSubmit: f => mutate(d => { const x = d.extraShifts.find(y => y.id === e.id); if (x) Object.assign(x, { date: f.get("date"), ...readShift(f) }); }, "Saved"),
+      onSubmit: f => { const v = readShift(f), date = f.get("date"); mutate(d => { const x = d.extraShifts.find(y => y.id === e.id); if (x) Object.assign(x, { date, ...v }); rememberTimes(d, v); }, "Saved"); },
     });
   },
   removeExtra: el => { closeDialog(); mutate(d => { d.extraShifts = d.extraShifts.filter(x => x.id !== el.dataset.id); }, "Shift removed"); },
