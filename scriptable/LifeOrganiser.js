@@ -429,7 +429,16 @@ function plannedNotifications(data, now) {
   }
 
   for (const r of data.reminders) {
-    for (const t of occurrencesBetween(r, now, end)) add(`rem-${r.id}-${t.getTime()}`, t, "🔔 Reminder", r.title);
+    const offsets = Array.isArray(r.alerts) ? r.alerts : [0];
+    if (!offsets.length) continue;
+    const reach = new Date(end.getTime() + Math.max(...offsets) * 60000);
+    for (const t of occurrencesBetween(r, now, reach)) {
+      for (const off of offsets) {
+        const at = new Date(t.getTime() - off * 60000);
+        const when = off === 0 ? `Now · ${fmtTime(t)}` : `In ${offsetText(off)} · ${whenText(t, at)}`;
+        add(`rem-${r.id}-${t.getTime()}-${off}`, at, `🔔 ${r.title}`, r.note ? `${when}\n${r.note}` : when);
+      }
+    }
   }
 
   const tasks = data.checklist.tasks;
@@ -448,6 +457,11 @@ function plannedNotifications(data, now) {
   }
 
   return out.sort((a, b) => a.date - b.date).slice(0, MAX_NOTIFS);
+}
+
+function offsetText(m) {
+  const u = m % 10080 === 0 ? [m / 10080, "week"] : m % 1440 === 0 ? [m / 1440, "day"] : m % 60 === 0 ? [m / 60, "hour"] : [m, "min"];
+  return u[1] === "min" ? `${u[0]} min` : `${u[0]} ${u[1]}${u[0] === 1 ? "" : "s"}`;
 }
 
 function appURL() { return `scriptable:///run/${encodeURIComponent(Script.name())}`; }
@@ -757,7 +771,7 @@ async function appScreen(cache) {
       const ann = upcomingAnniversaries(d, now).slice(0, 3);
       for (const x of ann) addRow(t, `♥ ${x.a.name}`, `${countdownText(x.days)} · ${fmtDate(x.date, "EEE d MMM")}${x.years > 0 ? ` · ${ordinal(x.years)}` : ""}`);
       const rem = nextReminders(d, now, 3);
-      for (const y of rem) addRow(t, `🔔 ${y.r.title}`, whenText(y.t, now));
+      for (const y of rem) addRow(t, `🔔 ${y.r.title}`, whenText(y.t, now) + (y.r.note ? ` · ${y.r.note}` : ""));
       if (!ann.length && !rem.length) addRow(t, "Nothing coming up", null, null, { muted: true });
 
       header(t, "⚙️ MORE");

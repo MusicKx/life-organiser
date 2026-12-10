@@ -416,23 +416,52 @@ function vReminders() {
   const list = S.data.reminders.map(r => ({ r, t: L.nextOccurrence(r, now) }));
   const up = list.filter(x => x.t).sort((a, b) => a.t - b.t), done = list.filter(x => !x.t);
   const row = x => `<li><button type="button" class="uprow" data-act="editReminder" data-id="${esc(x.r.id)}"><span class="ic bell">${icon(IC.bell)}</span>
-      <span class="ut"><b>${esc(x.r.title)}</b><small>${x.t ? esc(L.whenText(x.t, now)) : "Finished"} · ${L.repeatLabel(x.r.repeat)}</small></span>${x.t ? `<span class="pill">${L.daysBetween(now, x.t) === 0 ? "Today" : L.daysBetween(now, x.t) + " d"}</span>` : ""}</button></li>`;
+      <span class="ut"><b>${esc(x.r.title)}</b><small>${x.t ? esc(L.whenText(x.t, now)) : "Finished"} · ${L.repeatLabel(x.r.repeat)} · ${alertsSummary(x.r)}</small>${x.r.note ? `<small class="note">${esc(x.r.note)}</small>` : ""}</span>${x.t ? `<span class="pill">${L.daysBetween(now, x.t) === 0 ? "Today" : L.daysBetween(now, x.t) + " d"}</span>` : ""}</button></li>`;
   return `<div class="toolbar"><button type="button" class="btn" data-act="addReminder">Add a reminder</button></div>
     ${up.length ? `<section class="card"><ul class="uplist">${up.map(row).join("")}</ul></section>` : `<section class="card empty"><h2>No reminders</h2><p>Add one-off or repeating reminders. Your iPhone widget turns them into notifications.</p></section>`}
     ${done.length ? `<section class="card faded"><div class="card-h"><h2>Finished</h2></div><ul class="uplist">${done.map(row).join("")}</ul></section>` : ""}`;
 }
 
+const ALERT_PRESETS = [0, 5, 15, 30, 60, 120, 1440, 2880, 10080];
+function alertLabel(m) {
+  if (m === 0) return "At the time";
+  const u = m % 10080 === 0 ? [m / 10080, "week"] : m % 1440 === 0 ? [m / 1440, "day"] : m % 60 === 0 ? [m / 60, "hour"] : [m, "min"];
+  return `${u[1] === "min" ? `${u[0]} min` : plural(u[0], u[1])} before`;
+}
+const alertsOf = r => Array.isArray(r.alerts) ? r.alerts : [0];
+function alertsSummary(r) {
+  const a = alertsOf(r);
+  if (!a.length) return "No notifications";
+  return a.length === 1 ? alertLabel(a[0]).replace("At the time", "Notify at the time") : `${a.length} notifications`;
+}
+const alertChip = (m, on) => `<label><input type="checkbox" name="alert" value="${m}" ${on ? "checked" : ""}><span>${alertLabel(m)}</span></label>`;
+
 function reminderDialog(r) {
   const isNew = !r;
   const when = r ? new Date(r.when) : new Date(Math.ceil((Date.now() + 3600000) / 900000) * 900000);
-  r = r || { title: "", repeat: "none" };
+  r = r || { title: "", repeat: "none", note: "", alerts: [0] };
+  const chosen = alertsOf(r);
+  const opts = [...new Set([...ALERT_PRESETS, ...chosen])].sort((a, b) => a - b);
   dialog(isNew ? "Add a reminder" : "Edit reminder", `
     <label>Remind me to<input name="title" required maxlength="80" autofocus placeholder="e.g. Pay rent" value="${esc(r.title)}"></label>
-    <label>${r.repeat === "none" ? "When" : "First time"}<input type="datetime-local" name="when" required value="${toLocalInput(when)}"></label>
-    <label>Repeat<select name="repeat">${L.REPEATS.map(([k, t]) => `<option value="${k}" ${k === r.repeat ? "selected" : ""}>${t}</option>`).join("")}</select></label>`, {
+    <label>Message <span class="opt">optional, shown in the notification</span><textarea name="note" rows="3" maxlength="500" placeholder="e.g. Account 1234, due by 5pm">${esc(r.note || "")}</textarea></label>
+    <div class="row2">
+      <label>${r.repeat === "none" ? "When" : "First time"}<input type="datetime-local" name="when" required value="${toLocalInput(when)}"></label>
+      <label>Repeat<select name="repeat">${L.REPEATS.map(([k, t]) => `<option value="${k}" ${k === r.repeat ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+    </div>
+    <fieldset><legend>Notify me <span class="opt">pick as many as you like</span></legend>
+      <div class="chipsel" id="alertChips">${opts.map(m => alertChip(m, chosen.includes(m))).join("")}</div>
+      <div class="addalert"><span>Other:</span><input type="number" id="alertNum" min="1" max="999" value="3" aria-label="Amount">
+        <select id="alertUnit" aria-label="Unit"><option value="1">minutes</option><option value="60">hours</option><option value="1440" selected>days</option><option value="10080">weeks</option></select>
+        <span>before</span><button type="button" class="btn ghost sm" data-act="addAlert">Add</button></div>
+    </fieldset>`, {
     extra: isNew ? "" : `<button type="button" class="btn danger-t" data-act="deleteReminder" data-id="${esc(r.id)}">Delete</button>`,
     onSubmit: f => {
-      const v = { title: f.get("title").trim(), when: fromLocalInput(f.get("when")).getTime(), repeat: f.get("repeat") };
+      const v = {
+        title: f.get("title").trim(), note: (f.get("note") || "").trim(),
+        when: fromLocalInput(f.get("when")).getTime(), repeat: f.get("repeat"),
+        alerts: [...new Set(f.getAll("alert").map(Number))].sort((a, b) => a - b),
+      };
       if (isNew) mutate(d => d.reminders.push({ id: L.uid(), ...v }), "Reminder added");
       else mutate(d => { const t = d.reminders.find(x => x.id === r.id); if (t) Object.assign(t, v); }, "Saved");
     },
@@ -591,6 +620,18 @@ const A = {
   editDate: el => { const a = S.data.anniversaries.find(x => x.id === el.dataset.id); if (a) dateDialog(a); },
   deleteDate: el => { closeDialog(); mutate(d => { d.anniversaries = d.anniversaries.filter(x => x.id !== el.dataset.id); }, "Date deleted"); },
   addReminder: () => reminderDialog(null),
+  addAlert: () => {
+    const n = Math.round(Number($("#alertNum").value)), unit = Number($("#alertUnit").value);
+    if (!(n >= 1)) return;
+    const m = n * unit, box = $("#alertChips");
+    const existing = box.querySelector(`input[value="${m}"]`);
+    if (existing) { existing.checked = true; return; }
+    const tmp = document.createElement("div");
+    tmp.innerHTML = alertChip(m, true);
+    const el = tmp.firstElementChild;
+    const after = [...box.children].find(c => Number(c.querySelector("input").value) > m);
+    box.insertBefore(el, after || null);
+  },
   editReminder: el => { const r = S.data.reminders.find(x => x.id === el.dataset.id); if (r) reminderDialog(r); },
   deleteReminder: el => { closeDialog(); mutate(d => { d.reminders = d.reminders.filter(x => x.id !== el.dataset.id); }, "Reminder deleted"); },
   tickDay: el => mutate(d => L.toggleTask(d, el.dataset.id, L.parseYmd(el.dataset.date))),
