@@ -164,14 +164,27 @@ function render(force) {
 function buildLine() {
   const when = L.fmtDate(L.parseYmd(BUILD_DATE), L.F.dm);
   if (S.latest && S.latest > BUILD) {
-    return `<p class="build update">Build ${BUILD} · build ${S.latest} is ready: close the app completely and open it again</p>`;
+    return `<p class="build update">Build ${BUILD} · build ${S.latest} is available <button type="button" class="btn sm" data-act="forceUpdate">Update now</button></p>`;
   }
   return `<p class="build">Build ${BUILD} · ${when}${S.latest === BUILD ? " · latest" : ""}</p>`;
 }
+// Throws away the saved app files and reloads, so the newest build loads.
+async function forceUpdate() {
+  try { const reg = await navigator.serviceWorker?.getRegistration(); await reg?.update(); } catch (e) { /* ignore */ }
+  try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) { /* ignore */ }
+  location.reload();
+}
 async function checkLatest() {
   try {
-    const v = await (await fetch("version.json", { cache: "no-store" })).json();
-    if (v && v.build !== S.latest) { S.latest = v.build; render(); }
+    const v = await (await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" })).json();
+    if (!v || !v.build) return;
+    if (v.build !== S.latest) { S.latest = v.build; render(); }
+    // A newer build is out: switch to it straight away, unless you're in the middle of something.
+    const key = "lo-auto-update-" + v.build;
+    if (v.build > BUILD && !S.queue.length && !$("#dlg")?.open && !isEditing() && !sessionStorage.getItem(key)) {
+      sessionStorage.setItem(key, "1");
+      forceUpdate();
+    }
   } catch (e) { /* offline */ }
 }
 
@@ -555,6 +568,9 @@ function vSettings() {
       <div class="btnrow"><button type="button" class="btn ghost" data-act="copyBackup">Copy backup</button><button type="button" class="btn ghost" data-act="downloadBackup">Download backup</button><button type="button" class="btn ghost" data-act="importBackup">Import a backup</button></div>
       <p class="hint">A backup is your data as text. Importing also accepts a backup from the first, phone-only version.</p>
     </section>
+    <section class="card"><div class="card-h"><h2>App updates</h2></div>
+      <p class="muted">The app updates itself when you open it. If it ever seems stuck on an old build, use this.</p>
+      <button type="button" class="btn ghost" data-act="forceUpdate">Check for updates now</button></section>
     ${store.demo ? "" : `<section class="card"><div class="card-h"><h2>Account</h2></div><p class="muted">Signed in as ${esc(S.user.email)}</p><button type="button" class="btn ghost" data-act="signOut">Sign out</button></section>`}${buildLine()}`;
 }
 
@@ -670,6 +686,7 @@ const A = {
     a.click();
   },
   importBackup: () => importDialog(),
+  forceUpdate: () => forceUpdate(),
   copyScript: () => scriptText ? copyText(scriptText, "Script copied. Now paste it into Scriptable.") : toast("Still loading, try again in a moment."),
   signOut: async () => { await store.signOut(); localStorage.removeItem(CACHE); location.hash = ""; location.reload(); },
 };
@@ -775,4 +792,4 @@ store = makeStore();
 bindEvents();
 start();
 
-if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch(() => {});
