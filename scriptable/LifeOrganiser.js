@@ -761,7 +761,7 @@ async function appScreen(cache) {
       if (!ann.length && !rem.length) addRow(t, "Nothing coming up", null, null, { muted: true });
 
       header(t, "⚙️ MORE");
-      addRow(t, "Open the Life Organiser app", "Edit shifts, dates, reminders and tasks", () => { next = "open"; }, { dismiss: true });
+      addRow(t, "Open the Life Organiser app", "Opens in Chrome to edit shifts, dates, reminders and tasks", () => { next = "open"; }, { dismiss: true });
       addRow(t, "Sync now", "Fetch the latest and re-plan notifications", () => { next = "sync"; }, { dismiss: true });
       addRow(t, "How to add the widget", null, () => { next = "help"; }, { dismiss: true });
       addRow(t, "Sign out of this phone", (Keychain.contains(K_EMAIL) ? Keychain.get(K_EMAIL) : ""), () => { next = "signout"; }, { dismiss: true, muted: true });
@@ -769,7 +769,7 @@ async function appScreen(cache) {
     build();
     await t.present(false);
     if (!next) return;
-    if (next === "open") { Safari.open(APP_URL); return; }
+    if (next === "open") { Safari.open(APP_URL.replace(/^https:\/\//, "googlechromes://")); return; }  // opens in Chrome
     if (next === "sync") {
       try { const fresh = await getData(); Object.assign(cache, fresh); const n = await maybeSyncNotifications(cache, true); await message("Up to date", `${n} notifications planned for the next ${NOTIF_WINDOW_DAYS} days.`); }
       catch (e) { await message("Couldn't sync", e.message); }
