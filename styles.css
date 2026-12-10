@@ -289,3 +289,4 @@ dialog::backdrop { background: #0b0f1c99; backdrop-filter: blur(2px); }
 .build.update { color: var(--acc); font-weight: 700; }
 .dtext .tag.every { margin: 2px 0; justify-self: start; }
 .build.update .btn { margin-left: 8px; vertical-align: middle; }
+.dtext .since { color: var(--acc); font-weight: 700; }

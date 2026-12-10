@@ -408,6 +408,7 @@ function vDates() {
   const cards = list.map(x => `<button type="button" class="dcard" data-act="editDate" data-id="${esc(x.a.id)}">
       <span class="dnum">${x.days === 0 ? "<b>Today</b>" : `<b>${x.days}</b><small>${x.days === 1 ? "day" : "days"}</small>`}</span>
       <span class="dtext"><b>${esc(x.a.name)}</b><small>${L.fmtDate(x.date, L.F.full)}${L.annivLabel(x) ? ` · ${L.annivLabel(x)}` : ""}</small>${x.monthly ? `<span class="tag every">Every month</span>` : ""}
+      <small class="since">${L.elapsedText(L.elapsedSince(x.a.date, new Date()))}</small>
       <small class="muted">${x.a.remindDays.length ? "Reminders " + x.a.remindDays.map(n => n === 0 ? "on the day" : `${n} d before`).join(", ") : "No reminders"}</small></span></button>`).join("");
   return `<div class="toolbar"><button type="button" class="btn" data-act="addDate">Add a date</button></div>
     ${cards ? `<div class="dgrid">${cards}</div>` : `<section class="card empty"><h2>No special dates yet</h2><p>Add anniversaries and birthdays. You'll see a countdown and get reminders before each one.</p></section>`}`;

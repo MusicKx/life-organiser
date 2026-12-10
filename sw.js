@@ -1,4 +1,4 @@
-const CACHE = "lo-b11";
+const CACHE = "lo-b12";
 // Network first: always try to get the newest files (asking the server whether they changed),
 // and only use the saved copies when offline or the network is very slow.
 const SHELL = ["./", "index.html", "styles.css", "app.js", "logic.js", "store.js", "config.js", "version.js", "vendor/supabase.js", "manifest.webmanifest", "icons/icon-192.png"];

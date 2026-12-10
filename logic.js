@@ -135,6 +135,25 @@ export function annivLabel(x) {
   if (x.months % 12 === 0) return `${x.years} year${x.years === 1 ? "" : "s"}`;
   return `${x.months} month${x.months === 1 ? "" : "s"}`;
 }
+// Time since a date, as years, months and days, plus the total number of days.
+export function elapsedSince(dateStr, now) {
+  const o = parseYmd(dateStr), t = startOfDay(now);
+  const total = daysBetween(o, t);
+  if (total < 0) return { future: true, total: -total };
+  // Whole months first (the 31st counts as the last day of shorter months), then the days left over.
+  const addM = n => { const mo = o.getMonth() + n, last = new Date(o.getFullYear(), mo + 1, 0).getDate(); return new Date(o.getFullYear(), mo, Math.min(o.getDate(), last)); };
+  let months = (t.getFullYear() - o.getFullYear()) * 12 + t.getMonth() - o.getMonth();
+  while (months > 0 && addM(months) > t) months--;
+  const d = daysBetween(addM(months), t);
+  return { y: Math.floor(months / 12), m: months % 12, d, total };
+}
+export function elapsedText(e) {
+  if (e.future) return `Starts in ${e.total} day${e.total === 1 ? "" : "s"}`;
+  if (!e.total) return "Starts today";
+  const parts = [[e.y, "year"], [e.m, "month"], [e.d, "day"]].filter(p => p[0]).map(([n, w]) => `${n} ${w}${n === 1 ? "" : "s"}`);
+  const words = parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1] : parts[0];
+  return `It's been ${words}` + (e.y || e.m ? ` · ${e.total.toLocaleString()} days` : "");
+}
 export function upcomingAnniversaries(data, now) {
   return data.anniversaries.map(a => nextAnniversary(a, now)).sort((x, y) => x.days - y.days);
 }

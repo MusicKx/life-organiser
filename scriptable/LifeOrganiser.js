@@ -17,7 +17,7 @@ const SUPABASE_URL = "__SUPABASE_URL__";
 const SUPABASE_KEY = "__SUPABASE_KEY__";
 const APP_URL = "__APP_URL__";
 
-const SCRIPT_BUILD = 11;           // matches the web app's build number when this script last changed
+const SCRIPT_BUILD = 12;           // matches the web app's build number when this script last changed
 const NOTIF_PREFIX = "lifeorg-";
 const NOTIF_WINDOW_DAYS = 14;    // how far ahead notifications are scheduled
 const MAX_NOTIFS = 60;           // iOS keeps at most 64 pending notifications per app
