@@ -112,11 +112,28 @@ function anniversaryIn(orig, year) {
   return new Date(year, m, Math.min(orig.getDate(), last));
 }
 export function nextAnniversary(a, now) {
-  const orig = parseYmd(a.date), today = startOfDay(now);
+  const orig = parseYmd(a.date);
+  const today = startOfDay(now);
+  if (a.every === "month") {
+    // Monthly: same day every month (31st → last day in shorter months). Count in months.
+    const at = m => { const y = orig.getFullYear(), mo = orig.getMonth() + m, last = new Date(y, mo + 1, 0).getDate(); return new Date(y, mo, Math.min(orig.getDate(), last)); };
+    let m = Math.max(0, (today.getFullYear() - orig.getFullYear()) * 12 + today.getMonth() - orig.getMonth());
+    let date = at(m);
+    if (date < today) date = at(++m);
+    return { a, date, days: daysBetween(today, date), years: Math.floor(m / 12), months: m, monthly: true };
+  }
   let date = anniversaryIn(orig, today.getFullYear());
   if (date < today) date = anniversaryIn(orig, today.getFullYear() + 1);
   if (date < orig) date = orig;
-  return { a, date, days: daysBetween(today, date), years: date.getFullYear() - orig.getFullYear() };
+  const years = date.getFullYear() - orig.getFullYear();
+  return { a, date, days: daysBetween(today, date), years, months: years * 12, monthly: false };
+}
+// "5th year", "14 months", "2 years" ("" for the very first day)
+export function annivLabel(x) {
+  if (!x.months) return "";
+  if (!x.monthly) return `${ordinal(x.years)} year`;
+  if (x.months % 12 === 0) return `${x.years} year${x.years === 1 ? "" : "s"}`;
+  return `${x.months} month${x.months === 1 ? "" : "s"}`;
 }
 export function upcomingAnniversaries(data, now) {
   return data.anniversaries.map(a => nextAnniversary(a, now)).sort((x, y) => x.days - y.days);

@@ -17,7 +17,7 @@ const SUPABASE_URL = "__SUPABASE_URL__";
 const SUPABASE_KEY = "__SUPABASE_KEY__";
 const APP_URL = "__APP_URL__";
 
-const SCRIPT_BUILD = 9;           // matches the web app's build number when this script last changed
+const SCRIPT_BUILD = 10;           // matches the web app's build number when this script last changed
 const NOTIF_PREFIX = "lifeorg-";
 const NOTIF_WINDOW_DAYS = 14;    // how far ahead notifications are scheduled
 const MAX_NOTIFS = 60;           // iOS keeps at most 64 pending notifications per app
@@ -310,10 +310,26 @@ function anniversaryIn(orig, year) {
 function nextAnniversary(a, now) {
   const orig = parseYmd(a.date);
   const today = startOfDay(now);
+  if (a.every === "month") {
+    // Monthly: same day every month (31st → last day in shorter months). Count in months.
+    const at = m => { const y = orig.getFullYear(), mo = orig.getMonth() + m, last = new Date(y, mo + 1, 0).getDate(); return new Date(y, mo, Math.min(orig.getDate(), last)); };
+    let m = Math.max(0, (today.getFullYear() - orig.getFullYear()) * 12 + today.getMonth() - orig.getMonth());
+    let date = at(m);
+    if (date < today) date = at(++m);
+    return { a, date, days: daysBetween(today, date), years: Math.floor(m / 12), months: m, monthly: true };
+  }
   let date = anniversaryIn(orig, today.getFullYear());
   if (date < today) date = anniversaryIn(orig, today.getFullYear() + 1);
   if (date < orig) date = orig;
-  return { a, date, days: daysBetween(today, date), years: date.getFullYear() - orig.getFullYear() };
+  const years = date.getFullYear() - orig.getFullYear();
+  return { a, date, days: daysBetween(today, date), years, months: years * 12, monthly: false };
+}
+// "5th year", "14 months", "2 years" ("" for the very first day)
+function annivLabel(x) {
+  if (!x.months) return "";
+  if (!x.monthly) return `${ordinal(x.years)} year`;
+  if (x.months % 12 === 0) return `${x.years} year${x.years === 1 ? "" : "s"}`;
+  return `${x.months} month${x.months === 1 ? "" : "s"}`;
 }
 function upcomingAnniversaries(data, now) {
   return data.anniversaries.map(a => nextAnniversary(a, now)).sort((x, y) => x.days - y.days);
@@ -440,7 +456,7 @@ function plannedNotifications(data, now) {
     const x = nextAnniversary(a, now);
     for (const before of a.remindDays || []) {
       const day = addDays(x.date, -before);
-      const msg = before === 0 ? `Today!${x.years > 0 ? ` ${ordinal(x.years)} 🎉` : " 🎉"}`
+      const msg = before === 0 ? `Today!${annivLabel(x) ? ` ${annivLabel(x)} 🎉` : " 🎉"}`
         : before === 1 ? `Tomorrow (${fmtDate(x.date, "EEEE")})`
         : `In ${before} days, ${fmtDate(x.date, "EEEE d MMMM")}`;
       add(`anniv-${a.id}-${ymd(x.date)}-${before}`, atTime(day, st.anniversaryReminderTime), `♥ ${a.name}`, msg);
@@ -789,7 +805,7 @@ async function appScreen(cache) {
 
       header(t, "📅 COMING UP");
       const ann = upcomingAnniversaries(d, now).slice(0, 3);
-      for (const x of ann) addRow(t, `♥ ${x.a.name}`, `${countdownText(x.days)} · ${fmtDate(x.date, "EEE d MMM")}${x.years > 0 ? ` · ${ordinal(x.years)}` : ""}`);
+      for (const x of ann) addRow(t, `♥ ${x.a.name}`, `${countdownText(x.days)} · ${fmtDate(x.date, "EEE d MMM")}${annivLabel(x) ? ` · ${annivLabel(x)}` : ""}`);
       const rem = nextReminders(d, now, 3);
       for (const y of rem) addRow(t, `🔔 ${y.r.title}`, whenText(y.t, now) + (y.r.note ? ` · ${y.r.note}` : ""));
       if (!ann.length && !rem.length) addRow(t, "Nothing coming up", null, null, { muted: true });

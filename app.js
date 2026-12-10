@@ -267,7 +267,7 @@ function vToday() {
   const pct = c.total ? Math.round(c.done / c.total * 100) : 0;
 
   const items = [
-    ...L.upcomingAnniversaries(d, now).filter(x => x.days <= 60).map(x => ({ days: x.days, html: upRow("heart", x.a.name, `${L.fmtDate(x.date, L.F.short)}${x.years > 0 ? ` · ${L.ordinal(x.years)}` : ""}`, x.days === 0 ? "Today" : `${x.days} d`, "editDate", x.a.id) })),
+    ...L.upcomingAnniversaries(d, now).filter(x => x.days <= 60).map(x => ({ days: x.days, html: upRow("heart", x.a.name, `${L.fmtDate(x.date, L.F.short)}${L.annivLabel(x) ? ` · ${L.annivLabel(x)}` : ""}`, x.days === 0 ? "Today" : `${x.days} d`, "editDate", x.a.id) })),
     ...L.nextReminders(d, now, 6).filter(x => L.daysBetween(now, x.t) <= 30).map(x => ({ days: L.daysBetween(now, x.t), html: upRow("bell", x.r.title, L.whenText(x.t, now), L.daysBetween(now, x.t) === 0 ? L.fmtTime(x.t) : `${L.daysBetween(now, x.t)} d`, "editReminder", x.r.id) })),
   ].sort((a, b) => a.days - b.days).slice(0, 6);
 
@@ -394,7 +394,7 @@ function vDates() {
   const list = L.upcomingAnniversaries(S.data, new Date());
   const cards = list.map(x => `<button type="button" class="dcard" data-act="editDate" data-id="${esc(x.a.id)}">
       <span class="dnum">${x.days === 0 ? "<b>Today</b>" : `<b>${x.days}</b><small>${x.days === 1 ? "day" : "days"}</small>`}</span>
-      <span class="dtext"><b>${esc(x.a.name)}</b><small>${L.fmtDate(x.date, L.F.full)}${x.years > 0 ? ` · ${L.ordinal(x.years)} year` : ""}</small>
+      <span class="dtext"><b>${esc(x.a.name)}</b><small>${L.fmtDate(x.date, L.F.full)}${L.annivLabel(x) ? ` · ${L.annivLabel(x)}` : ""}</small>${x.monthly ? `<span class="tag every">Every month</span>` : ""}
       <small class="muted">${x.a.remindDays.length ? "Reminders " + x.a.remindDays.map(n => n === 0 ? "on the day" : `${n} d before`).join(", ") : "No reminders"}</small></span></button>`).join("");
   return `<div class="toolbar"><button type="button" class="btn" data-act="addDate">Add a date</button></div>
     ${cards ? `<div class="dgrid">${cards}</div>` : `<section class="card empty"><h2>No special dates yet</h2><p>Add anniversaries and birthdays. You'll see a countdown and get reminders before each one.</p></section>`}`;
@@ -408,13 +408,17 @@ function dateDialog(a) {
   dialog(isNew ? "Add a special date" : "Edit special date", `
     <label>Name<input name="name" required maxlength="60" autofocus placeholder="e.g. Our anniversary" value="${esc(a.name)}"></label>
     <label>Original date<input type="date" name="date" required value="${esc(a.date)}"></label>
-    <p class="hint">Use the year it first happened so the app can count the years.</p>
+    <fieldset><legend>Celebrate</legend><div class="chipsel">
+      <label><input type="radio" name="every" value="year" ${a.every !== "month" ? "checked" : ""}><span>Every year</span></label>
+      <label><input type="radio" name="every" value="month" ${a.every === "month" ? "checked" : ""}><span>Every month</span></label>
+    </div></fieldset>
+    <p class="hint">Use the date it first happened so the app can count the years or months. Every month includes the yearly ones too.</p>
     <fieldset><legend>Remind me</legend><div class="chipsel">
       ${opts.map(n => `<label><input type="checkbox" name="rd" value="${n}" ${a.remindDays.includes(n) ? "checked" : ""}><span>${n === 0 ? "On the day" : n === 1 ? "Day before" : `${n} days before`}</span></label>`).join("")}
     </div></fieldset>`, {
     extra: isNew ? "" : `<button type="button" class="btn danger-t" data-act="deleteDate" data-id="${esc(a.id)}">Delete</button>`,
     onSubmit: f => {
-      const v = { name: f.get("name").trim(), date: f.get("date"), remindDays: f.getAll("rd").map(Number).sort((x, y) => y - x) };
+      const v = { name: f.get("name").trim(), date: f.get("date"), every: f.get("every") === "month" ? "month" : "year", remindDays: f.getAll("rd").map(Number).sort((x, y) => y - x) };
       if (isNew) mutate(d => d.anniversaries.push({ id: L.uid(), ...v }), "Date added");
       else mutate(d => { const t = d.anniversaries.find(x => x.id === a.id); if (t) Object.assign(t, v); }, "Saved");
     },
