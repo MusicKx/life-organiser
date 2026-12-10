@@ -18,8 +18,16 @@ function writeCache() {
 }
 function readCache() { try { return JSON.parse(localStorage.getItem(CACHE)); } catch (e) { return null; } }
 
-function setStatus(s) {
+function setStatus(s, err) {
   S.status = s;
+  const box = $("#err-banner");
+  if (box) {
+    if (s === "offline" && err) {
+      const msg = err.message || err.error_description || String(err);
+      const net = /fetch|network|load failed/i.test(msg);
+      box.innerHTML = `<p class="banner">${net ? "Can't reach the internet right now. Your changes are kept and will sync." : "Couldn't load or save your data. Send Claude this message:"}<br><code>${esc(msg)}${err.code ? " (" + esc(err.code) + ")" : ""}</code></p>`;
+    } else if (s !== "offline") box.innerHTML = "";
+  }
   const el = $("#sync");
   if (!el) return;
   const t = { ok: "Synced", saving: "Saving…", offline: "Offline · will sync", demo: "Demo mode", loading: "Loading…" }[s];
@@ -34,13 +42,13 @@ async function refresh() {
     if (!row) {
       const fresh = L.defaultData();
       try { row = { data: fresh, rev: await store.create(fresh) }; }
-      catch (e) { row = await store.load(); }
+      catch (e) { row = await store.load(); if (!row) throw e; }
     }
     if (row.rev !== S.rev || !S.data) { S.data = L.normalise(row.data); S.rev = row.rev; writeCache(); render(); }
     setStatus(store.demo ? "demo" : "ok");
   } catch (e) {
     console.error(e);
-    setStatus("offline");
+    setStatus("offline", e);
   }
 }
 
@@ -75,7 +83,7 @@ async function kick() {
     setStatus(S.queue.length ? "offline" : store.demo ? "demo" : "ok");
   } catch (e) {
     console.error(e);
-    setStatus("offline");
+    setStatus("offline", e);
   } finally {
     S.syncing = false;
   }
@@ -119,7 +127,7 @@ function shell() {
         <div><p class="today-date" id="todayDate"></p><h1 id="title">Today</h1></div>
         <div class="top-r"><span class="sync" id="sync"></span><a class="gear" href="#settings" aria-label="Settings">${icon(NAV[5][2])}</a></div>
       </header>
-      <div id="demo"></div>
+      <div id="demo"></div><div id="err-banner"></div>
       <main id="main" tabindex="-1"></main>
     </div>
     <nav class="tabs" aria-label="Sections">

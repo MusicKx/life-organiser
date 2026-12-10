@@ -7,6 +7,10 @@ create table if not exists public.organiser (
   updated_at timestamptz not null default now()
 );
 
+-- Let signed-in users reach the table (newer projects don't do this automatically).
+grant usage on schema public to authenticated;
+grant select, insert, update on public.organiser to authenticated;
+
 -- Only you can see or change your own row.
 alter table public.organiser enable row level security;
 

@@ -1,5 +1,5 @@
 // Offline support: show the app instantly from cache, then refresh the cached files in the background.
-const CACHE = "lo-v1";
+const CACHE = "lo-v2";
 const SHELL = ["./", "index.html", "styles.css", "app.js", "logic.js", "store.js", "config.js", "vendor/supabase.js", "manifest.webmanifest", "icons/icon-192.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); self.skipWaiting(); });
 self.addEventListener("activate", e => {
